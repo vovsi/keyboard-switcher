@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Loads bundled word-frequency lists and answers "is this a real word, and
@@ -39,12 +40,32 @@ final class WordDictionary {
     }
 
     /// The word's frequency rank, or nil if it isn't in the list at all or
-    /// only appears in the noise tail.
+    /// only appears in the noise tail. A word entirely absent from the
+    /// 30k-word list (common with Russian's large inflection paradigms —
+    /// e.g. "поправь" is missing even though "поправить"/"поправился" are
+    /// present) falls back to the system spell checker, which knows far
+    /// more word forms; such a word is given a rank right at the cutoff
+    /// boundary, since it's confirmed real but not known to be common.
     func englishRank(of word: String) -> Int? {
-        englishRanks[word.lowercased()].flatMap { $0 < englishCutoff ? $0 : nil }
+        rank(of: word, in: englishRanks, cutoff: englishCutoff, languageCode: "en")
     }
 
     func russianRank(of word: String) -> Int? {
-        russianRanks[word.lowercased()].flatMap { $0 < russianCutoff ? $0 : nil }
+        rank(of: word, in: russianRanks, cutoff: russianCutoff, languageCode: "ru")
+    }
+
+    private func rank(of word: String, in ranks: [String: Int], cutoff: Int, languageCode: String) -> Int? {
+        if let rank = ranks[word.lowercased()] {
+            return rank < cutoff ? rank : nil
+        }
+        return isValidSpelling(word, languageCode: languageCode) ? cutoff : nil
+    }
+
+    private func isValidSpelling(_ word: String, languageCode: String) -> Bool {
+        let misspelling = NSSpellChecker.shared.checkSpelling(
+            of: word, startingAt: 0, language: languageCode,
+            wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
+        )
+        return misspelling.location == NSNotFound
     }
 }

@@ -8,15 +8,24 @@ private let logger = Logger(subsystem: "com.keyboardswitcher.app", category: "La
 final class LayoutFixer {
     /// Words shorter than this are never auto-corrected: too easy to
     /// misfire on short strings that happen to collide in both alphabets.
-    /// 1 lets through real single-letter words ("я", "у", "а", "I", "a");
-    /// those are checked against `oneLetterEnglishWords`/`oneLetterRussianWords`
-    /// below rather than the frequency dictionaries, since single-character
-    /// "words" in those lists are mostly chat-speak noise ("b", "c", "r"...)
-    /// with misleadingly low (common) ranks.
     private let minWordLength = 1
 
-    private let oneLetterEnglishWords: Set<String> = ["a", "i"]
-    private let oneLetterRussianWords: Set<String> = ["а", "и", "в", "к", "о", "с", "у", "я"]
+    /// For 1- and 2-letter words, the frequency dictionaries are unreliable:
+    /// short strings in those lists are frequently abbreviations, initials,
+    /// or chat-speak noise ("cj", "ye", "b") with deceptively good ranks, so
+    /// a frequency comparison can outrank an actually common short word. For
+    /// these lengths, membership in a small curated whitelist is used as the
+    /// "is this a real word" signal instead of dictionary rank.
+    private let shortWordsByLength: [Int: (english: Set<String>, russian: Set<String>)] = [
+        1: (english: ["a", "i"],
+            russian: ["а", "и", "в", "к", "о", "с", "у", "я"]),
+        2: (english: ["am", "an", "as", "at", "be", "by", "do", "go", "he", "hi", "if", "in",
+                       "is", "it", "me", "my", "no", "of", "oh", "ok", "on", "or", "so", "to",
+                       "up", "us", "we"],
+            russian: ["бы", "во", "вы", "да", "до", "ей", "же", "за", "из", "им", "их", "ко",
+                       "ли", "мы", "на", "не", "ни", "но", "ну", "об", "он", "от", "по", "со",
+                       "та", "то", "ты", "уж"]),
+    ]
 
     /// Frequency-list tails are full of abbreviations and one-off tokens
     /// (e.g. "lf") that technically match but aren't real words. When both
@@ -51,9 +60,9 @@ final class LayoutFixer {
 
         let englishRank: Int?
         let russianRank: Int?
-        if buffer.count == 1 {
-            englishRank = oneLetterEnglishWords.contains(english) ? 0 : nil
-            russianRank = oneLetterRussianWords.contains(russian) ? 0 : nil
+        if let shortWords = shortWordsByLength[buffer.count] {
+            englishRank = shortWords.english.contains(english) ? 0 : nil
+            russianRank = shortWords.russian.contains(russian) ? 0 : nil
         } else {
             englishRank = dictionary.englishRank(of: english)
             russianRank = dictionary.russianRank(of: russian)
