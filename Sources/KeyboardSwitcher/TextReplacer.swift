@@ -63,16 +63,28 @@ final class TextReplacer {
         usleep(syntheticEventGapMicroseconds)
     }
 
+    /// Posts one keyDown/keyUp pair per character rather than a single pair
+    /// carrying the whole string. A single event overriding multiple
+    /// characters at once is accepted by native AppKit text views (they read
+    /// the override directly via NSEvent.characters), but Chromium's input
+    /// pipeline (Chrome web content, Electron apps) builds its keydown/input
+    /// events per physical keystroke and doesn't reliably honor a
+    /// multi-character override on one event — text silently fails to
+    /// appear there even though posting itself succeeds. One event per
+    /// character matches how a real keystroke is structured everywhere.
     private func postUnicodeText(_ text: String, source: CGEventSource?) {
-        guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else { return }
-        let utf16 = Array(text.utf16)
-        down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
-        up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
-        down.setIntegerValueField(.eventSourceUserData, value: synthiticEventMarker)
-        up.setIntegerValueField(.eventSourceUserData, value: synthiticEventMarker)
-        down.post(tap: .cghidEventTap)
-        usleep(syntheticEventGapMicroseconds)
-        up.post(tap: .cghidEventTap)
+        for character in text {
+            guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else { continue }
+            let utf16 = Array(String(character).utf16)
+            down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+            up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+            down.setIntegerValueField(.eventSourceUserData, value: synthiticEventMarker)
+            up.setIntegerValueField(.eventSourceUserData, value: synthiticEventMarker)
+            down.post(tap: .cghidEventTap)
+            usleep(syntheticEventGapMicroseconds)
+            up.post(tap: .cghidEventTap)
+            usleep(syntheticEventGapMicroseconds)
+        }
     }
 }
