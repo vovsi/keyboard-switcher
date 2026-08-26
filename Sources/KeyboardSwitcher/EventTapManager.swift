@@ -80,6 +80,12 @@ final class EventTapManager {
         }
 
         if KeyCodeMap.wordKeycodes.contains(keycode) {
+            // Only start tracking a new word if the cursor is actually in an
+            // editable text field; checked once per word (not per keystroke)
+            // to avoid hammering the Accessibility API on every key.
+            if buffer.isEmpty && !FocusChecker.isFocusedElementEditable() {
+                return Unmanaged.passRetained(event)
+            }
             let shift = flags.contains(.maskShift)
             let capsLock = flags.contains(.maskAlphaShift)
             buffer.append(BufferedKey(keycode: keycode, shift: shift, capsLock: capsLock))

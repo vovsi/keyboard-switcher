@@ -30,6 +30,10 @@ Since the app requires Accessibility permission and taps live system-wide
 keystrokes, it can't be meaningfully exercised headlessly — verify behavior by
 running the built app and typing in a real text field.
 
+After making code changes, rebuild the `.app` and relaunch it automatically
+(kill any running instance, `./Scripts/build_app.sh`, `open dist/KeyboardSwitcher.app`)
+without waiting to be asked.
+
 ## Architecture
 
 Pipeline, one file per stage, all in `Sources/KeyboardSwitcher/`:

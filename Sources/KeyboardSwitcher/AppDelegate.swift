@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var enabledMenuItem: NSMenuItem!
     private var lastFixMenuItem: NSMenuItem!
     private var permissionTimer: Timer?
+    private lazy var settingsWindowController = SettingsWindowController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
@@ -65,17 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(.separator())
 
-        let accessibilityItem = NSMenuItem(title: "Open Accessibility Settings…", action: #selector(openAccessibilitySettings), keyEquivalent: "")
-        accessibilityItem.target = self
-        menu.addItem(accessibilityItem)
-
-        let inputMonitoringItem = NSMenuItem(title: "Open Input Monitoring Settings…", action: #selector(openInputMonitoringSettings), keyEquivalent: "")
-        inputMonitoringItem.target = self
-        menu.addItem(inputMonitoringItem)
-
-        let inputSourcesItem = NSMenuItem(title: "Open Keyboard Input Sources…", action: #selector(openInputSourcesSettings), keyEquivalent: "")
-        inputSourcesItem.target = self
-        menu.addItem(inputSourcesItem)
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
 
         menu.addItem(.separator())
 
@@ -96,19 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         enabledMenuItem.state = tapManager.isEnabled ? .on : .off
     }
 
-    @objc private func openAccessibilitySettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-        NSWorkspace.shared.open(url)
-    }
-
-    @objc private func openInputMonitoringSettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
-        NSWorkspace.shared.open(url)
-    }
-
-    @objc private func openInputSourcesSettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.keyboard?Keyboard")!
-        NSWorkspace.shared.open(url)
+    @objc private func openSettings() {
+        settingsWindowController.show()
     }
 
     @objc private func quit() {
