@@ -36,6 +36,7 @@ final class LayoutFixer {
     private let ambiguousRankFactor = 3
 
     private let dictionary = WordDictionary()
+    private let exceptions = ExceptionsStore.shared
     private let inputSource = InputSourceManager()
     let replacer = TextReplacer()
 
@@ -58,16 +59,21 @@ final class LayoutFixer {
         let russian = buffer.russianText
         guard !english.isEmpty, !russian.isEmpty else { return false }
 
+        let currentIsRussian = inputSource.isCurrentSourceRussian()
+        let currentText = currentIsRussian ? russian : english
+        if let forced = exceptions.forcedCorrection(for: currentText) {
+            return applyForcedCorrection(forced, keystrokeCount: buffer.count, currentIsRussian: currentIsRussian, currentText: currentText)
+        }
+
         let englishRank: Int?
         let russianRank: Int?
         if let shortWords = shortWordsByLength[buffer.count] {
-            englishRank = shortWords.english.contains(english) ? 0 : nil
-            russianRank = shortWords.russian.contains(russian) ? 0 : nil
+            englishRank = (shortWords.english.contains(english) || exceptions.containsEnglish(english)) ? 0 : nil
+            russianRank = (shortWords.russian.contains(russian) || exceptions.containsRussian(russian)) ? 0 : nil
         } else {
-            englishRank = dictionary.englishRank(of: english)
-            russianRank = dictionary.russianRank(of: russian)
+            englishRank = exceptions.containsEnglish(english) ? 0 : dictionary.englishRank(of: english)
+            russianRank = exceptions.containsRussian(russian) ? 0 : dictionary.russianRank(of: russian)
         }
-        let currentIsRussian = inputSource.isCurrentSourceRussian()
         logger.notice("wordFinished: keys=\(buffer.count, privacy: .public) english=\"\(english, privacy: .public)\"(rank:\(englishRank ?? -1, privacy: .public)) russian=\"\(russian, privacy: .public)\"(rank:\(russianRank ?? -1, privacy: .public)) currentIsRussian=\(currentIsRussian, privacy: .public)")
 
         if currentIsRussian {
@@ -95,5 +101,19 @@ final class LayoutFixer {
         guard let to = to else { return false }
         guard let from = from else { return true }
         return to * ambiguousRankFactor < from
+    }
+
+    private func applyForcedCorrection(_ forced: ForcedCorrection, keystrokeCount: Int, currentIsRussian: Bool, currentText: String) -> Bool {
+        let targetIsRussian = isRussianText(forced.to)
+        if targetIsRussian != currentIsRussian {
+            guard targetIsRussian ? inputSource.switchToRussian() : inputSource.switchToEnglish() else { return false }
+        }
+        replacer.replace(keystrokeCount: keystrokeCount, with: forced.to)
+        onCorrection?("\(currentText) → \(forced.to)")
+        return true
+    }
+
+    private func isRussianText(_ text: String) -> Bool {
+        text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
     }
 }
