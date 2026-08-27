@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var enabledMenuItem: NSMenuItem!
     private var lastFixMenuItem: NSMenuItem!
     private var permissionTimer: Timer?
+    private var updateMenuItem: NSMenuItem!
     private lazy var settingsWindowController = SettingsWindowController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -70,6 +71,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
+        updateMenuItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+        updateMenuItem.target = self
+        updateMenuItem.toolTip = "Current build: \(UpdateChecker.shortCommit)"
+        menu.addItem(updateMenuItem)
+
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Quit KeyboardSwitcher", action: #selector(quit), keyEquivalent: "q")
@@ -91,6 +97,83 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettings() {
         settingsWindowController.show()
+    }
+
+    // MARK: - Updates
+
+    @objc private func checkForUpdates() {
+        updateMenuItem.isEnabled = false
+        updateMenuItem.title = "Checking for updates…"
+
+        UpdateChecker.fetchLatestCommit { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.updateMenuItem.isEnabled = true
+                self.updateMenuItem.title = "Check for Updates…"
+
+                switch result {
+                case .failure(let error):
+                    self.showAlert(style: .warning,
+                                   title: "Couldn't check for updates",
+                                   text: error.localizedDescription)
+                case .success(let (info, latest)):
+                    if latest.sha == info.commit {
+                        self.showAlert(style: .informational,
+                                       title: "You're up to date",
+                                       text: "Running the latest commit (\(UpdateChecker.shortCommit)).")
+                    } else {
+                        self.offerUpdate(info: info, latest: latest)
+                    }
+                }
+            }
+        }
+    }
+
+    private func offerUpdate(info: UpdateChecker.BuildInfo, latest: UpdateChecker.RemoteCommit) {
+        let newCommit = String(latest.sha.prefix(7))
+        let details = [latest.subject, latest.date.isEmpty ? nil : "Committed: \(latest.date)"]
+            .compactMap { $0 }
+            .joined(separator: "\n")
+
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Update available"
+        alert.alertStyle = .informational
+
+        if UpdateChecker.canSelfUpdate(info) {
+            alert.informativeText = "Installed: \(UpdateChecker.shortCommit)\nLatest: \(newCommit)\n\n\(details)\n\n"
+                + "Updating pulls \(info.branch), rebuilds the app from \(info.sourcePath) and relaunches it."
+            alert.addButton(withTitle: "Update & Relaunch")
+            alert.addButton(withTitle: "Later")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            do {
+                try UpdateChecker.performUpdate(info)
+                NSApp.terminate(nil)
+            } catch {
+                showAlert(style: .warning,
+                          title: "Couldn't start the update",
+                          text: error.localizedDescription)
+            }
+        } else {
+            alert.informativeText = "Installed: \(UpdateChecker.shortCommit)\nLatest: \(newCommit)\n\n\(details)\n\n"
+                + "The sources this build came from aren't on this machine, so it can't rebuild itself."
+            alert.addButton(withTitle: "Open on GitHub")
+            alert.addButton(withTitle: "Close")
+            if alert.runModal() == .alertFirstButtonReturn,
+               let url = URL(string: "https://github.com/\(info.repoSlug)") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+
+    private func showAlert(style: NSAlert.Style, title: String, text: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = style
+        alert.messageText = title
+        alert.informativeText = text
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     @objc private func quit() {
