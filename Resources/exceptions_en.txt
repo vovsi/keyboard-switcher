@@ -1,0 +1,3 @@
+# Words that are never auto-corrected away (English reading).
+# One word per line, lowercase; lines starting with # are comments.
+ide

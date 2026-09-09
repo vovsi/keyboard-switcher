@@ -9,6 +9,8 @@ final class ExceptionsListView: NSView, NSTableViewDataSource, NSTableViewDelega
     private let removeButton = NSButton()
 
     private var items: [String] = []
+    /// Built-in words: shown greyed out and not removable.
+    private var lockedItems: Set<String> = []
     var onAdd: ((String) -> Bool)?
     var onRemove: ((String) -> Void)?
 
@@ -18,8 +20,9 @@ final class ExceptionsListView: NSView, NSTableViewDataSource, NSTableViewDelega
         buildContent(title: title)
     }
 
-    func setItems(_ items: [String]) {
+    func setItems(_ items: [String], locked: Set<String> = []) {
         self.items = items
+        self.lockedItems = locked
         tableView.reloadData()
         removeButton.isEnabled = false
     }
@@ -101,6 +104,7 @@ final class ExceptionsListView: NSView, NSTableViewDataSource, NSTableViewDelega
         let row = tableView.selectedRow
         guard row >= 0, row < items.count else { return }
         let word = items[row]
+        guard !lockedItems.contains(word) else { return }
         onRemove?(word)
         items.remove(at: row)
         tableView.reloadData()
@@ -108,12 +112,18 @@ final class ExceptionsListView: NSView, NSTableViewDataSource, NSTableViewDelega
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        removeButton.isEnabled = tableView.selectedRow >= 0
+        let row = tableView.selectedRow
+        removeButton.isEnabled = row >= 0 && row < items.count && !lockedItems.contains(items[row])
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { items.count }
 
     func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
         items[row]
+    }
+
+    func tableView(_ tableView: NSTableView, willDisplayCell cell: Any, for tableColumn: NSTableColumn?, row: Int) {
+        guard let cell = cell as? NSTextFieldCell, row < items.count else { return }
+        cell.textColor = lockedItems.contains(items[row]) ? .secondaryLabelColor : .labelColor
     }
 }

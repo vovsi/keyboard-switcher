@@ -29,8 +29,10 @@ final class SettingsWindowController: NSWindowController {
 
     private func refresh() {
         launchAtLoginCheckbox.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        russianExceptionsList.setItems(ExceptionsStore.shared.russianWords)
-        englishExceptionsList.setItems(ExceptionsStore.shared.englishWords)
+        russianExceptionsList.setItems(ExceptionsStore.shared.russianWords,
+                                       locked: Set(ExceptionsStore.shared.builtinRussianWords))
+        englishExceptionsList.setItems(ExceptionsStore.shared.englishWords,
+                                       locked: Set(ExceptionsStore.shared.builtinEnglishWords))
         forcedCorrectionsList.setItems(ExceptionsStore.shared.forcedCorrections)
     }
 

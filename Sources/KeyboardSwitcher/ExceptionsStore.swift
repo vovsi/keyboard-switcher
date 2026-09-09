@@ -9,11 +9,15 @@ struct ForcedCorrection: Codable, Equatable {
     let to: String
 }
 
-/// Persists user-defined words that should never be auto-corrected away,
-/// keyed by which language's reading is being protected. Covers cases the
-/// frequency dictionary doesn't know (informal/technical loanwords, jargon,
-/// names) that would otherwise get "corrected" to the other layout's
-/// reading. Editable from Settings.
+/// Words that should never be auto-corrected away, keyed by which language's
+/// reading is being protected. Covers cases the frequency dictionary doesn't
+/// know (informal/technical loanwords, jargon, names) that would otherwise
+/// get "corrected" to the other layout's reading.
+///
+/// Two tiers: a built-in list shipped with the app
+/// (`Resources/exceptions_ru.txt`, `exceptions_en.txt`) that everyone gets and
+/// nobody can remove, plus a per-user list added from Settings and persisted
+/// in `UserDefaults`. Matching uses both; only the user tier is editable.
 final class ExceptionsStore {
     static let shared = ExceptionsStore()
 
@@ -22,14 +26,24 @@ final class ExceptionsStore {
     private let forcedCorrectionsKey = "exceptions.forcedCorrections"
     private let defaults = UserDefaults.standard
 
-    private(set) var russianWords: [String]
-    private(set) var englishWords: [String]
+    /// Shipped with the app — same for every install, not user-removable.
+    let builtinRussianWords: [String]
+    let builtinEnglishWords: [String]
+
+    private(set) var userRussianWords: [String]
+    private(set) var userEnglishWords: [String]
     private(set) var forcedCorrections: [ForcedCorrection]
 
+    /// Built-in words first, then the user's own (minus anything already
+    /// built in, so lists carried over from older versions don't duplicate).
+    var russianWords: [String] { builtinRussianWords + userRussianWords.filter { !builtinRussianWords.contains($0) } }
+    var englishWords: [String] { builtinEnglishWords + userEnglishWords.filter { !builtinEnglishWords.contains($0) } }
+
     private init() {
-        defaults.register(defaults: [russianKey: ["фтп"], englishKey: []])
-        russianWords = defaults.stringArray(forKey: russianKey) ?? []
-        englishWords = defaults.stringArray(forKey: englishKey) ?? []
+        builtinRussianWords = Self.loadBuiltin("exceptions_ru")
+        builtinEnglishWords = Self.loadBuiltin("exceptions_en")
+        userRussianWords = defaults.stringArray(forKey: russianKey) ?? []
+        userEnglishWords = defaults.stringArray(forKey: englishKey) ?? []
         if let data = defaults.data(forKey: forcedCorrectionsKey),
            let decoded = try? JSONDecoder().decode([ForcedCorrection].self, from: data) {
             forcedCorrections = decoded
@@ -64,38 +78,50 @@ final class ExceptionsStore {
     }
 
     func containsRussian(_ word: String) -> Bool {
-        russianWords.contains(word.lowercased())
+        let normalized = word.lowercased()
+        return builtinRussianWords.contains(normalized) || userRussianWords.contains(normalized)
     }
 
     func containsEnglish(_ word: String) -> Bool {
-        englishWords.contains(word.lowercased())
+        let normalized = word.lowercased()
+        return builtinEnglishWords.contains(normalized) || userEnglishWords.contains(normalized)
     }
 
     @discardableResult
     func addRussian(_ word: String) -> Bool {
-        add(word, to: &russianWords, key: russianKey)
+        add(word, to: &userRussianWords, builtin: builtinRussianWords, key: russianKey)
     }
 
     @discardableResult
     func addEnglish(_ word: String) -> Bool {
-        add(word, to: &englishWords, key: englishKey)
+        add(word, to: &userEnglishWords, builtin: builtinEnglishWords, key: englishKey)
     }
 
     func removeRussian(_ word: String) {
-        russianWords.removeAll { $0 == word }
-        defaults.set(russianWords, forKey: russianKey)
+        userRussianWords.removeAll { $0 == word }
+        defaults.set(userRussianWords, forKey: russianKey)
     }
 
     func removeEnglish(_ word: String) {
-        englishWords.removeAll { $0 == word }
-        defaults.set(englishWords, forKey: englishKey)
+        userEnglishWords.removeAll { $0 == word }
+        defaults.set(userEnglishWords, forKey: englishKey)
     }
 
-    private func add(_ word: String, to list: inout [String], key: String) -> Bool {
+    private func add(_ word: String, to list: inout [String], builtin: [String], key: String) -> Bool {
         let normalized = word.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty, !list.contains(normalized) else { return false }
+        guard !normalized.isEmpty, !list.contains(normalized), !builtin.contains(normalized) else { return false }
         list.append(normalized)
         defaults.set(list, forKey: key)
         return true
+    }
+
+    /// Reads a bundled exception list: one lowercase word per line, `#`
+    /// comments and blank lines ignored.
+    private static func loadBuiltin(_ resource: String) -> [String] {
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return text.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
     }
 }

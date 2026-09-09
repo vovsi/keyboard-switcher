@@ -22,6 +22,8 @@ cp "$BUILD_DIR/$APP_NAME" "$APP_DIR/Contents/MacOS/$APP_NAME"
 cp "$ROOT/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 cp "$ROOT/Resources/en_words.txt" "$APP_DIR/Contents/Resources/en_words.txt"
 cp "$ROOT/Resources/ru_words.txt" "$APP_DIR/Contents/Resources/ru_words.txt"
+cp "$ROOT/Resources/exceptions_ru.txt" "$APP_DIR/Contents/Resources/exceptions_ru.txt"
+cp "$ROOT/Resources/exceptions_en.txt" "$APP_DIR/Contents/Resources/exceptions_en.txt"
 cp "$ROOT/Resources/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 
 # This project has no version numbers — the build's identity is the commit it
